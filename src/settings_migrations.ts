@@ -1,3 +1,4 @@
+import { Storage } from "webextension-polyfill";
 import { DefaultSearchMatchTemplate } from "./constants";
 import {
   ExtensionLocalSettings,
@@ -10,7 +11,7 @@ import {
 import cloneDeep from "clone-deep";
 
 export async function migrateLocalSettings(
-  local: chrome.storage.LocalStorageArea,
+  local: Storage.StorageArea,
   settings: Record<string, any>
 ): Promise<ExtensionLocalSettings> {
   if (settings.version === "0.2") {
@@ -33,14 +34,14 @@ export async function migrateLocalSettings(
       apiKey: oldSettings.apiKey,
     };
     await local.clear();
-    await local.set(newSettings);
+    await local.set(newSettings as unknown as Record<string, unknown>);
     settings = newSettings;
   }
   return settings as ExtensionLocalSettings;
 }
 
 export async function migrateSyncSettings(
-  sync: chrome.storage.SyncStorageArea,
+  sync: Storage.StorageArea,
   settings: Record<string, any>
 ): Promise<ExtensionSyncSettings> {
   if (settings.version === "0.1") {
@@ -80,7 +81,7 @@ export async function migrateSyncSettings(
       },
     };
     await sync.clear();
-    await sync.set(newSettings);
+    await sync.set(newSettings as unknown as Record<string, unknown>);
     settings = newSettings;
   }
   if (settings.version == "0.2") {

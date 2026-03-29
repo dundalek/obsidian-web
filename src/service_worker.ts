@@ -1,3 +1,4 @@
+import Browser from "webextension-polyfill";
 import { getLocalSettings, getSyncSettings } from "./utils";
 import { _obsidianRequest, _getUrlMentions } from "./utils/private_requests";
 import {
@@ -34,13 +35,13 @@ function log(errorLogItem: Partial<LogEntry>): number {
 }
 
 function injectScript(tabId: number, func: () => void) {
-  chrome.scripting
+  Browser.scripting
     .executeScript({
       target: { tabId },
       files: ["js/vendor.js", "js/popup.js"],
     })
     .then(() => {
-      chrome.scripting.executeScript({
+      Browser.scripting.executeScript({
         target: {
           tabId,
         },
@@ -49,12 +50,12 @@ function injectScript(tabId: number, func: () => void) {
     });
 }
 
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+Browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   const settings: ExtensionLocalSettings = await getLocalSettings(
-    chrome.storage.local
+    Browser.storage.local
   );
   const syncSettings: ExtensionSyncSettings = await getSyncSettings(
-    chrome.storage.sync
+    Browser.storage.sync
   );
   const url = tab.url;
 
@@ -73,32 +74,32 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     const mentions = await _getUrlMentions(settings.url, settings.apiKey, url);
 
     if (mentions.count > 0) {
-      chrome.action.setBadgeText({
+      Browser.action.setBadgeText({
         text: `${mentions.count}`,
         tabId,
       });
-      chrome.action.setTitle({
+      Browser.action.setTitle({
         title: `${mentions.count} mentions`,
         tabId,
       });
     } else {
-      chrome.action.setBadgeText({
+      Browser.action.setBadgeText({
         text: "",
         tabId,
       });
-      chrome.action.setTitle({
+      Browser.action.setTitle({
         title: "",
         tabId,
       });
     }
 
     if (mentions.direct.length > 0) {
-      chrome.action.setBadgeBackgroundColor({
+      Browser.action.setBadgeBackgroundColor({
         color: "#A68B36",
         tabId,
       });
     } else if (mentions.mentions.length > 0) {
-      chrome.action.setBadgeBackgroundColor({
+      Browser.action.setBadgeBackgroundColor({
         color: "#3D7D98",
         tabId,
       });
@@ -129,32 +130,32 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     for (const mention of mentions.direct) {
       console.log("Looking at direct mentions");
       if (typeof mention.meta.frontmatter["web-badge-color"] === "string") {
-        chrome.action.setBadgeBackgroundColor({
+        Browser.action.setBadgeBackgroundColor({
           color: mention.meta.frontmatter["web-badge-color"],
           tabId,
         });
       }
       if (typeof mention.meta.frontmatter["web-badge-message"] === "string") {
-        chrome.action.setBadgeText({
+        Browser.action.setBadgeText({
           text: mention.meta.frontmatter["web-badge-message"],
           tabId,
         });
-        chrome.action.setTitle({
+        Browser.action.setTitle({
           title: mention.meta.frontmatter["web-badge-message"],
           tabId,
         });
       }
     }
   } catch (e) {
-    chrome.action.setBadgeBackgroundColor({
+    Browser.action.setBadgeBackgroundColor({
       color: "#FF0000",
       tabId,
     });
-    chrome.action.setBadgeText({
+    Browser.action.setBadgeText({
       text: "ERR",
       tabId,
     });
-    chrome.action.setTitle({
+    Browser.action.setTitle({
       title: `ERR: ${e}`,
       tabId,
     });
@@ -163,7 +164,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   }
 });
 
-chrome.action.onClicked.addListener((tab) => {
+Browser.action.onClicked.addListener((tab) => {
   if (tab.id) {
     injectScript(tab.id, () => {
       window.ObsidianWeb.togglePopUp();
@@ -173,226 +174,161 @@ chrome.action.onClicked.addListener((tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener(
-  (message: BackgroundRequest, sender, sendResponse) => {
+async function handleObsidianRequestResponse(
+  response: Response,
+  requestLogData: Record<string, any>
+): Promise<ObsidianResponse | ObsidianResponseError> {
+  const result: Partial<ObsidianResponse> = {
+    status: response.status,
+  };
+
+  result.headers = {};
+  for (const [name, value] of response.headers.entries()) {
+    result.headers[name] = value;
+  }
+
+  try {
+    const text = await response.text();
+    let jsonData;
+    result.ok = true;
+    try {
+      jsonData = JSON.parse(text);
+      result.data = jsonData;
+    } catch (e) {}
     log({
-      message: `Incoming ${message.type} background request`,
+      message: `${requestLogData.type} response parsed`,
       data: {
-        sender,
-        message,
+        request: requestLogData,
+        response: { status: response.status, json: jsonData, text },
       },
     });
-    switch (message.type) {
-      case "check-has-host-permission":
-        chrome.permissions.contains(
-          {
-            origins: [message.url],
-          },
-          (result) => {
-            log({ message: "check-has-host-permission result", data: result });
-            sendResponse(result);
-          }
-        );
-        break;
-      case "request-host-permission":
-        chrome.permissions.request(
-          {
-            origins: [message.url],
-          },
-          (result) => {
-            log({
-              message: "request-host-permission result",
-              data: result,
-            });
-            sendResponse(result);
-          }
-        );
-        break;
-      case "check-keyboard-shortcut":
-        chrome.commands.getAll((commands) => {
-          for (const command of commands) {
-            if (command.name === "_execute_action") {
-              sendResponse(command.shortcut);
-              log({
-                message: "check-keyboard-shortcut result",
-                data: command.shortcut,
-              });
-            }
-          }
+    return result as ObsidianResponse;
+  } catch (error) {
+    log({
+      message: `${requestLogData.type} request failed to parse`,
+      data: {
+        request: requestLogData,
+        response: { status: response.status },
+        error,
+      },
+    });
+    return {
+      ok: false,
+      error: (error as Error).toString(),
+    } as ObsidianResponseError;
+  }
+}
+
+Browser.runtime.onMessage.addListener(((
+  message: BackgroundRequest,
+  sender: unknown
+): Promise<unknown> => {
+  log({
+    message: `Incoming ${message.type} background request`,
+    data: {
+      sender,
+      message,
+    },
+  });
+
+  switch (message.type) {
+    case "check-has-host-permission":
+      return Browser.permissions
+        .contains({ origins: [message.url] })
+        .then((result) => {
+          log({ message: "check-has-host-permission result", data: result });
+          return result;
         });
-        break;
-      case "obsidian-request-verify":
+
+    case "request-host-permission":
+      return Browser.permissions
+        .request({ origins: [message.url] })
+        .then((result) => {
+          log({ message: "request-host-permission result", data: result });
+          return result;
+        });
+
+    case "check-keyboard-shortcut":
+      return Browser.commands.getAll().then((commands) => {
+        for (const command of commands) {
+          if (command.name === "_execute_action") {
+            log({
+              message: "check-keyboard-shortcut result",
+              data: command.shortcut,
+            });
+            return command.shortcut;
+          }
+        }
+        return undefined;
+      });
+
+    case "obsidian-request-verify":
+      return _obsidianRequest(
+        message.request.url,
+        message.request.apiKey,
+        "/",
+        message.request.options
+      )
+        .then((response) =>
+          handleObsidianRequestResponse(response, {
+            type: "obsidian-request-verify",
+            url: message.request.url,
+            apiKey: message.request.apiKey,
+            options: message.request.options,
+          })
+        )
+        .catch((e) => {
+          log({
+            message: "obsidian-request-verify request failed",
+            data: {
+              request: {
+                url: message.request.url,
+                apiKey: message.request.apiKey,
+                options: message.request.options,
+              },
+              error: e,
+            },
+          });
+          return { ok: false, error: e.toString() } as ObsidianResponseError;
+        });
+
+    case "obsidian-request":
+      return getLocalSettings(Browser.storage.local).then((settings) =>
         _obsidianRequest(
-          message.request.url,
-          message.request.apiKey,
-          "/",
+          settings.url,
+          settings.apiKey,
+          message.request.path,
           message.request.options
         )
-          .then((response) => {
-            const result: Partial<ObsidianResponse> = {
-              status: response.status,
-            };
-
-            result.headers = {};
-            for (const [name, value] of response.headers.entries()) {
-              result.headers[name] = value;
-            }
-
-            response
-              .text()
-              .then((text) => {
-                let jsonData;
-                result.ok = true;
-                try {
-                  jsonData = JSON.parse(text);
-                  result.data = jsonData;
-                } catch (e) {}
-                sendResponse(result as ObsidianResponse);
-
-                log({
-                  message: "obsidian-request-verify response parsed",
-                  data: {
-                    request: {
-                      url: message.request.url,
-                      apiKey: message.request.apiKey,
-                      options: message.request.options,
-                    },
-                    response: {
-                      status: response.status,
-                      json: jsonData,
-                      text,
-                    },
-                  },
-                });
-              })
-              .catch((error) => {
-                log({
-                  message: "obsidian-request-verify request failed to parse",
-                  data: {
-                    request: {
-                      url: message.request.url,
-                      apiKey: message.request.apiKey,
-                      options: message.request.options,
-                    },
-                    response: {
-                      status: response.status,
-                      text: response.text,
-                    },
-                    error,
-                  },
-                });
-                sendResponse({
-                  ok: false,
-                  error: error.toString(),
-                } as ObsidianResponseError);
-              });
-          })
+          .then((response) =>
+            handleObsidianRequestResponse(response, {
+              type: "obsidian-request",
+              path: message.request.path,
+              options: message.request.options,
+            })
+          )
           .catch((e) => {
             log({
-              message: "obsidian-request-verify request failed",
+              message: "obsidian-request request failed",
               data: {
                 request: {
-                  url: message.request.url,
-                  apiKey: message.request.apiKey,
+                  path: message.request.path,
                   options: message.request.options,
                 },
                 error: e,
               },
             });
-            sendResponse({
+            return {
               ok: false,
               error: e.toString(),
-            } as ObsidianResponseError);
-          });
-        break;
-      case "obsidian-request":
-        getLocalSettings(chrome.storage.local).then((settings) => {
-          _obsidianRequest(
-            settings.url,
-            settings.apiKey,
-            message.request.path,
-            message.request.options
-          )
-            .then((response) => {
-              const result: Partial<ObsidianResponse> = {
-                status: response.status,
-              };
+            } as ObsidianResponseError;
+          })
+      );
 
-              result.headers = {};
-              for (const [name, value] of response.headers.entries()) {
-                result.headers[name] = value;
-              }
+    case "background-error-log":
+      return Promise.resolve(logEntries);
 
-              response
-                .text()
-                .then((text) => {
-                  let jsonData;
-                  result.ok = true;
-                  try {
-                    jsonData = JSON.parse(text);
-                    result.data = jsonData;
-                  } catch (e) {}
-                  sendResponse(result as ObsidianResponse);
-
-                  log({
-                    message: "obsidian-request response parsed",
-                    data: {
-                      request: {
-                        path: message.request.path,
-                        options: message.request.options,
-                      },
-                      response: {
-                        status: response.status,
-                        json: jsonData,
-                        text,
-                      },
-                    },
-                  });
-                })
-                .catch((error) => {
-                  log({
-                    message: "obsidian-request request failed to parse",
-                    data: {
-                      request: {
-                        path: message.request.path,
-                        options: message.request.options,
-                      },
-                      response: {
-                        status: response.status,
-                        text: response.text,
-                      },
-                      error,
-                    },
-                  });
-                  sendResponse({
-                    ok: false,
-                    error: error.toString(),
-                  } as ObsidianResponseError);
-                });
-            })
-            .catch((e) => {
-              log({
-                message: "obsidian-request request failed",
-                data: {
-                  request: {
-                    path: message.request.path,
-                    options: message.request.options,
-                  },
-                  error: e,
-                },
-              });
-              sendResponse({
-                ok: false,
-                error: e.toString(),
-              } as ObsidianResponseError);
-            });
-        });
-        break;
-      case "background-error-log":
-        sendResponse(logEntries);
-        break;
-    }
-
-    return true;
+    default:
+      return Promise.resolve(undefined);
   }
-);
+}) as Parameters<typeof Browser.runtime.onMessage.addListener>[0]);

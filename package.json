@@ -5,10 +5,13 @@
   "main": "index.js",
   "scripts": {
     "dev": "webpack --config webpack/webpack.dev.js --watch",
+    "dev-firefox": "TARGET_BROWSER=firefox webpack --config webpack/webpack.dev.js --watch",
     "build": "webpack --config webpack/webpack.prod.js",
+    "build-firefox": "TARGET_BROWSER=firefox webpack --config webpack/webpack.prod.js",
     "build-icons-dev": "./scripts/build_icons.dev.sh",
     "build-icons": "./scripts/build_icons.sh",
     "dist-chrome": "./scripts/build_package.sh",
+    "dist-firefox": "TARGET_BROWSER=firefox ./scripts/build_package.sh",
     "clean": "rimraf dist",
     "test": "npx jest",
     "style": "prettier --write \"src/**/*.{ts,tsx}\""
@@ -39,7 +42,8 @@
     "turndown": "^7.1.1",
     "turndown-plugin-gfm": "^1.0.2",
     "usehooks-ts": "^2.9.1",
-    "uuid": "^8.3.2"
+    "uuid": "^8.3.2",
+    "webextension-polyfill": "^0.12.0"
   },
   "devDependencies": {
     "@types/chrome": "0.0.158",
@@ -49,6 +53,7 @@
     "@types/react-dom": "^17.0.25",
     "@types/turndown": "^5.0.1",
     "@types/uuid": "^8.3.4",
+    "@types/webextension-polyfill": "^0.12.5",
     "copy-webpack-plugin": "^9.0.1",
     "css-loader": "^6.8.1",
     "glob": "^7.1.6",

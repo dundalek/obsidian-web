@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom";
 
+import Browser from "webextension-polyfill";
 import compareVersions from "compare-versions";
 import { detect } from "detect-browser";
 import Joyride, {
@@ -79,6 +80,7 @@ import {
   getBackgroundErrorLog,
   compileTemplateCallback,
   compileTemplateCallbackController,
+  createHandlebarsSandbox,
 } from "./utils";
 import Alert from "./components/Alert";
 import { PurpleTheme } from "./theme";
@@ -189,6 +191,24 @@ export const OnboardingSteps: OnboardingStep[] = [
 
 const DEFAULT_API_URL = "https://127.0.0.1:27124/";
 
+const shortcutsInstructions =
+  TARGET_BROWSER === "firefox" ? (
+    <>
+      open <code>about:addons</code>, click the gear icon, and choose{" "}
+      <strong>Manage Extension Shortcuts</strong>
+    </>
+  ) : (
+    <a
+      href="#"
+      onClick={(event) => {
+        Browser.tabs.create({ url: "chrome://extensions/shortcuts" });
+        event.preventDefault();
+      }}
+    >
+      Chrome's shortcut settings
+    </a>
+  );
+
 const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
   const [loaded, setLoaded] = useState<boolean>(false);
   const [status, setStatus] = useState<AlertStatus>();
@@ -252,10 +272,10 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
       // If we are *not* loaded, it means we're just in the process
       // of populating the form from stored settings.  If we are,
       // it means you've changed something.
-      chrome.storage.local.set({
+      Browser.storage.local.set({
         url: apiUrl,
         apiKey,
-      } as ExtensionLocalSettings);
+      } as ExtensionLocalSettings as unknown as Record<string, unknown>);
       showSaveNotice();
     }
     async function handle() {
@@ -337,7 +357,9 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
         },
         onboardedToVersion: onboardedToVersion,
       };
-      await chrome.storage.sync.set(syncSettings);
+      await Browser.storage.sync.set(
+        syncSettings as unknown as Record<string, unknown>
+      );
       showSaveNotice();
     }
 
@@ -357,10 +379,10 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
 
   useEffect(() => {
     // Restores select box and checkbox state using the preferences
-    // stored in chrome.storage.
+    // stored in browser storage.
     async function handle() {
-      const syncSettings = await getSyncSettings(chrome.storage.sync);
-      const localSettings = await getLocalSettings(chrome.storage.local);
+      const syncSettings = await getSyncSettings(Browser.storage.sync);
+      const localSettings = await getLocalSettings(Browser.storage.local);
 
       setApiUrl(localSettings.url);
       setTempApiUrl(localSettings.url);
@@ -384,26 +406,25 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
       // If we do not have access to all origins, we do not have sufficient
       // permissions for the messaging capabilities since we need to
       // inject the pop-up code into the page to show the message
-      chrome.permissions.contains(
-        {
+      Browser.permissions
+        .contains({
           permissions: ["scripting"],
           origins: ["http://*/*", "https://*/*"],
-        },
-        (result) => {
+        })
+        .then((result) => {
           if (!result) {
             setSearchMatchAutoOpen("never");
           }
-        }
-      );
+        });
 
       // If we do not have "tabs" permission; we can't really use
       // background search; so let's un-toggle that so they can re-toggle
       // it to re-probe for permissions
-      chrome.permissions.contains(
-        {
+      Browser.permissions
+        .contains({
           permissions: ["tabs"],
-        },
-        (result) => {
+        })
+        .then((result) => {
           if (!result) {
             setSearchBackgroundEnabled(false);
 
@@ -412,8 +433,7 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
             // searches are disabled.
             setSearchMatchAutoOpen("never");
           }
-        }
-      );
+        });
     }
 
     handle();
@@ -598,53 +618,49 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
 
   const onToggleBackgroundSearch = (targetStateEnabled: boolean) => {
     if (targetStateEnabled) {
-      chrome.permissions.request(
-        {
+      Browser.permissions
+        .request({
           permissions: ["tabs"],
-        },
-        (granted) => {
+        })
+        .then((granted) => {
           if (granted) {
             setSearchBackgroundEnabled(targetStateEnabled);
           }
-        }
-      );
+        });
     } else {
-      chrome.permissions.remove(
-        {
+      Browser.permissions
+        .remove({
           permissions: ["tabs"],
-        },
-        () => {
+        })
+        .then(() => {
           setSearchBackgroundEnabled(targetStateEnabled);
-        }
-      );
+        });
     }
   };
 
   const onChangeHoverEnabled = (checked: boolean) => {
     if (!checked) {
       if (searchMatchAutoOpen === "never") {
-        chrome.permissions.remove(
-          {
+        Browser.permissions
+          .remove({
             origins: [`http://*/*`, "https://*/*"],
-          },
-          () => {
+          })
+          .then(() => {
             setHoverEnabled(false);
-          }
-        );
+          });
       } else {
         setHoverEnabled(false);
       }
     } else {
-      chrome.permissions.request(
-        {
+      Browser.permissions
+        .request({
           origins: [`http://*/*`, `https://*/*`],
-        },
-        (granted) => {
+        })
+        .then((granted) => {
           if (granted) {
             setHoverEnabled(true);
           }
-        }
-      );
+        });
     }
   };
 
@@ -652,29 +668,27 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
     switch (value) {
       case "never":
         if (!hoverEnabled) {
-          chrome.permissions.remove(
-            {
+          Browser.permissions
+            .remove({
               origins: [`http://*/*`, "https://*/*"],
-            },
-            () => {
+            })
+            .then(() => {
               setSearchMatchAutoOpen("never");
-            }
-          );
+            });
         } else {
           setSearchMatchAutoOpen("never");
         }
         break;
       default:
-        chrome.permissions.request(
-          {
+        Browser.permissions
+          .request({
             origins: [`http://*/*`, `https://*/*`],
-          },
-          (granted) => {
+          })
+          .then((granted) => {
             if (granted) {
               setSearchMatchAutoOpen(value as AutoOpenOption);
             }
-          }
-        );
+          });
         break;
     }
   };
@@ -699,7 +713,7 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
                 logs,
                 configuration,
               },
-              version: chrome.runtime.getManifest().version,
+              version: Browser.runtime.getManifest().version,
               userAgent: window.navigator.userAgent,
             },
             logEntries: logs
@@ -762,8 +776,8 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
   };
 
   const onExportSettings = async () => {
-    const sync = await getSyncSettings(chrome.storage.sync);
-    const local = await getLocalSettings(chrome.storage.local);
+    const sync = await getSyncSettings(Browser.storage.sync);
+    const local = await getLocalSettings(Browser.storage.local);
 
     const blob = new Blob([JSON.stringify({ sync, local }, null, 2)], {
       type: "application/json",
@@ -815,10 +829,10 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
           );
           console.error("Could not parse configuration file!", parsed);
         } else {
-          await chrome.storage.sync.clear();
-          await chrome.storage.sync.set(parsed.sync);
-          await chrome.storage.local.clear();
-          await chrome.storage.local.set(parsed.local);
+          await Browser.storage.sync.clear();
+          await Browser.storage.sync.set(parsed.sync);
+          await Browser.storage.local.clear();
+          await Browser.storage.local.set(parsed.local);
           alert("Settings imported successfully!");
           window.location.reload();
         }
@@ -889,7 +903,7 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
             </div>
           </div>
         </div>
-        {browser && browser.name !== "chrome" && (
+        {browser && browser.name !== "chrome" && browser.name !== "firefox" && (
           <UnsupportedEnvironmentWarning />
         )}
         <div className="option-panel">
@@ -1040,36 +1054,12 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
               <Typography paragraph={true}>
                 You can launch Obsidian Web by pressing{" "}
                 <code>{keyboardShortcut}</code>. If you would like to select a
-                different shortcut, you can do so via{" "}
-                <a
-                  href="#"
-                  onClick={(event) => {
-                    chrome.tabs.create({
-                      url: "chrome://extensions/shortcuts",
-                    });
-                    event.preventDefault();
-                  }}
-                >
-                  Chrome's shortcut settings
-                </a>
-                .
+                different shortcut, you can do so via {shortcutsInstructions}.
               </Typography>
             ) : (
               <Typography paragraph={true}>
                 No keyboard shortcut is currently configured. If you would like
-                to select a shortcut, you can do so via{" "}
-                <a
-                  href="#"
-                  onClick={(event) => {
-                    chrome.tabs.create({
-                      url: "chrome://extensions/shortcuts",
-                    });
-                    event.preventDefault();
-                  }}
-                >
-                  Chrome's shortcut settings
-                </a>
-                .
+                to select a shortcut, you can do so via {shortcutsInstructions}.
               </Typography>
             )}
           </div>
@@ -1484,13 +1474,12 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
   );
 };
 
+const sandbox = createHandlebarsSandbox();
+document.body.appendChild(sandbox);
+
 ReactDOM.render(
   <React.StrictMode>
-    <Options
-      sandbox={
-        document.getElementById("handlebars-sandbox") as HTMLIFrameElement
-      }
-    />
+    <Options sandbox={sandbox} />
   </React.StrictMode>,
   document.getElementById("root")
 );

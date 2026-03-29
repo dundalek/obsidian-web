@@ -1,5 +1,7 @@
 import { v4 as uuid } from "uuid";
 
+import Browser, { Storage } from "webextension-polyfill";
+
 import {
   ContentCache,
   ExtensionSyncSettings,
@@ -42,9 +44,9 @@ const HandlebarsCallbacks: Record<
 > = {};
 
 export async function getSyncSettings(
-  sync: chrome.storage.SyncStorageArea
+  sync: Storage.StorageArea
 ): Promise<ExtensionSyncSettings> {
-  let settings = await sync.get(KnownSyncSettingKeys);
+  let settings: Record<string, any> = await sync.get(KnownSyncSettingKeys);
 
   settings = await migrateSyncSettings(sync, settings);
 
@@ -60,9 +62,9 @@ export async function getSyncSettings(
 }
 
 export async function getLocalSettings(
-  local: chrome.storage.LocalStorageArea
+  local: Storage.StorageArea
 ): Promise<ExtensionLocalSettings> {
-  let settings = await local.get(KnownLocalSettingKeys);
+  let settings: Record<string, any> = await local.get(KnownLocalSettingKeys);
 
   settings = await migrateLocalSettings(local, settings);
 
@@ -78,14 +80,14 @@ export async function getLocalSettings(
 }
 
 export async function setContentCache(
-  local: chrome.storage.LocalStorageArea,
+  local: Storage.StorageArea,
   content: ContentCache
 ): Promise<void> {
   await local.set({ contentCache: content });
 }
 
 export async function getContentCache(
-  local: chrome.storage.LocalStorageArea
+  local: Storage.StorageArea
 ): Promise<ContentCache> {
   const cache = await local.get({ contentCache: {} });
   return cache.contentCache ?? {};
@@ -121,7 +123,7 @@ export async function sendBackgroundRequest(
 export async function sendBackgroundRequest(
   message: BackgroundRequest
 ): Promise<unknown> {
-  return await chrome.runtime.sendMessage(message);
+  return await Browser.runtime.sendMessage(message);
 }
 
 export async function checkHasHostPermission(url: string): Promise<boolean> {
@@ -148,6 +150,17 @@ export async function getBackgroundErrorLog(): Promise<LogEntry[]> {
   return await sendBackgroundRequest({
     type: "background-error-log",
   });
+}
+
+export function createHandlebarsSandbox(): HTMLIFrameElement {
+  const sandbox = document.createElement("iframe");
+  sandbox.id = "handlebars-sandbox";
+  sandbox.src = Browser.runtime.getURL("handlebars.html");
+  sandbox.hidden = true;
+  if (TARGET_BROWSER === "firefox") {
+    sandbox.setAttribute("sandbox", "allow-scripts");
+  }
+  return sandbox;
 }
 
 export function compileTemplate(

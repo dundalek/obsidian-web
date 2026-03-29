@@ -1,6 +1,11 @@
 #!/bin/bash
-export ARCHIVE="obsidian-$(jq -r '.version' package.json).chrome.zip"
+set -e
+
+BROWSER="${TARGET_BROWSER:-chrome}"
+VERSION=$(jq -r '.version' package.json)
+export ARCHIVE="obsidian-${VERSION}.${BROWSER}.zip"
+
 npm run build-icons
-npm run build
+TARGET_BROWSER=$BROWSER npm run build
 cd dist/
 zip -r ../$ARCHIVE ./

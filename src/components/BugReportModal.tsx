@@ -40,9 +40,9 @@ const BugReportModal: React.FC<Props> = ({
         <div className="modal-content">
           <h1>Are you having trouble?</h1>
 
-          {browser && browser.name !== "chrome" && (
-            <UnsupportedEnvironmentWarning />
-          )}
+          {browser &&
+            browser.name !== "chrome" &&
+            browser.name !== "firefox" && <UnsupportedEnvironmentWarning />}
           <Typography paragraph={true}>
             If you think you've found a bug or are looking for help with
             something else, you can find ongoing discussions on{" "}

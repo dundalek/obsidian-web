@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 
+import Browser from "webextension-polyfill";
 import compareVersions from "compare-versions";
 import ReactDOM from "react-dom";
 import Turndown from "turndown";
@@ -46,6 +47,7 @@ import {
   getWindowSelectionAsHtml,
   compileTemplateCallback,
   compileTemplateCallbackController,
+  createHandlebarsSandbox,
 } from "./utils";
 import { getUrlMentions, obsidianRequest } from "./utils/requests";
 import RequestParameters from "./components/RequestParameters";
@@ -386,7 +388,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
       let localSettings: ExtensionLocalSettings;
 
       try {
-        localSettings = await getLocalSettings(chrome.storage.local);
+        localSettings = await getLocalSettings(Browser.storage.local);
       } catch (e) {
         setStatus({
           severity: "error",
@@ -397,7 +399,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
       }
 
       try {
-        syncSettings = await getSyncSettings(chrome.storage.sync);
+        syncSettings = await getSyncSettings(Browser.storage.sync);
         setPresets(syncSettings.presets);
       } catch (e) {
         setStatus({
@@ -724,7 +726,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
                           <Button
                             target="_blank"
                             variant="contained"
-                            href={`chrome-extension://${chrome.runtime.id}/options.html`}
+                            href={Browser.runtime.getURL("options.html")}
                           >
                             See what's new (opens new window)
                           </Button>
@@ -743,7 +745,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
                           <Button
                             target="_blank"
                             variant="contained"
-                            href={`chrome-extension://${chrome.runtime.id}/options.html`}
+                            href={Browser.runtime.getURL("options.html")}
                           >
                             Go to settings
                           </Button>
@@ -762,20 +764,30 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
                         <Button
                           target="_blank"
                           variant="outlined"
-                          href={`chrome-extension://${chrome.runtime.id}/options.html`}
+                          href={Browser.runtime.getURL("options.html")}
                         >
                           Go to settings
                         </Button>
-                        <Button
-                          variant="contained"
-                          onClick={() => {
-                            requestHostPermission(apiUrl).then((result) => {
-                              setHasHostPermission(result);
-                            });
-                          }}
-                        >
-                          Grant
-                        </Button>
+                        {TARGET_BROWSER === "firefox" ? (
+                          <Button
+                            target="_blank"
+                            variant="contained"
+                            href={Browser.runtime.getURL("options.html")}
+                          >
+                            Grant in settings
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="contained"
+                            onClick={() => {
+                              requestHostPermission(apiUrl).then((result) => {
+                                setHasHostPermission(result);
+                              });
+                            }}
+                          >
+                            Grant
+                          </Button>
+                        )}
                       </div>
                     </MaterialAlert>
                   )}
@@ -805,7 +817,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
                         <Button
                           target="_blank"
                           variant="outlined"
-                          href={`chrome-extension://${chrome.runtime.id}/options.html`}
+                          href={Browser.runtime.getURL("options.html")}
                         >
                           Go to settings
                         </Button>
@@ -975,10 +987,7 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
   stylesRoot.innerHTML = styles;
   shadowContainer.appendChild(stylesRoot);
 
-  const sandbox = document.createElement("iframe");
-  sandbox.id = "handlebars-sandbox";
-  sandbox.src = chrome.runtime.getURL("handlebars.html");
-  sandbox.hidden = true;
+  const sandbox = createHandlebarsSandbox();
   shadowContainer.appendChild(sandbox);
 
   const cache = createCache({

@@ -33,3 +33,11 @@ npm run dev
 ```
 
 Then: load your "unpacked extension" from [Chrome Extensions](chrome://extensions/) by pointing Chrome at the `dist` folder.  Afterward, you will receive some instructions whenyou click on the "Obsidian Web" icon in your toolbar.
+
+### Firefox
+
+```
+npm run dev-firefox
+```
+
+Load as a temporary add-on from `about:debugging#/runtime/this-firefox` by selecting any file in the `dist` folder.
