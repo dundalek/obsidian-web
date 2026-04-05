@@ -133,13 +133,6 @@ export async function checkHasHostPermission(url: string): Promise<boolean> {
   });
 }
 
-export async function requestHostPermission(url: string): Promise<boolean> {
-  return await sendBackgroundRequest({
-    type: "request-host-permission",
-    url,
-  });
-}
-
 export async function checkKeyboardShortcut(): Promise<string> {
   return await sendBackgroundRequest({
     type: "check-keyboard-shortcut",

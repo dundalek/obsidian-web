@@ -240,14 +240,6 @@ Browser.runtime.onMessage.addListener(((
           return result;
         });
 
-    case "request-host-permission":
-      return Browser.permissions
-        .request({ origins: [message.url] })
-        .then((result) => {
-          log({ message: "request-host-permission result", data: result });
-          return result;
-        });
-
     case "check-keyboard-shortcut":
       return Browser.commands.getAll().then((commands) => {
         for (const command of commands) {

@@ -75,7 +75,6 @@ import {
   getLocalSettings,
   getSyncSettings,
   checkHasHostPermission,
-  requestHostPermission,
   checkKeyboardShortcut,
   getBackgroundErrorLog,
   compileTemplateCallback,
@@ -1436,14 +1435,16 @@ const Options: React.FunctionComponent<Props> = ({ sandbox }) => {
               <Button
                 variant="contained"
                 onClick={() => {
-                  requestHostPermission(requestingHostPermissionFor).then(
-                    (result) => {
+                  Browser.permissions
+                    .request({
+                      origins: [requestingHostPermissionFor],
+                    })
+                    .then((result) => {
                       setHasHostPermission(result);
                       if (result) {
                         setRequestingHostPermissionFor(undefined);
                       }
-                    }
-                  );
+                    });
                 }}
               >
                 Grant Permissions

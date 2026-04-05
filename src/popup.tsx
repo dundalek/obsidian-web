@@ -43,7 +43,6 @@ import {
   getLocalSettings,
   getSyncSettings,
   checkHasHostPermission,
-  requestHostPermission,
   getWindowSelectionAsHtml,
   compileTemplateCallback,
   compileTemplateCallbackController,
@@ -780,9 +779,11 @@ if (!document.getElementById(ROOT_CONTAINER_ID)) {
                           <Button
                             variant="contained"
                             onClick={() => {
-                              requestHostPermission(apiUrl).then((result) => {
-                                setHasHostPermission(result);
-                              });
+                              Browser.permissions
+                                .request({ origins: [apiUrl] })
+                                .then((result) => {
+                                  setHasHostPermission(result);
+                                });
                             }}
                           >
                             Grant
